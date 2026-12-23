@@ -10,6 +10,23 @@ import { getSignInData, isSignedIn } from './authentication.js'
 
 const LOCAL_STORAGE_SETTINGS_ID = 'settings'
 const SAVE_SETTINGS_DELAY = 500
+const LAST_STREET_FIELDS: (keyof SettingsState)[] = [
+  'lastStreetId',
+  'lastStreetNamespacedId',
+  'lastStreetCreatorId',
+]
+
+function readLocalSettings(): Partial<UserSettings> {
+  const stored = window.localStorage.getItem(LOCAL_STORAGE_SETTINGS_ID)
+  const settings = stored === null ? {} : JSON.parse(stored)
+  if (
+    settings !== null &&
+    (typeof settings !== 'object' || Array.isArray(settings))
+  ) {
+    throw new TypeError('Stored settings must be an object')
+  }
+  return settings ?? {}
+}
 
 export function loadSettings() {
   // Get server settings.
@@ -23,10 +40,7 @@ export function loadSettings() {
   // Skip this if localStorage is corrupted
   let localSettings: Partial<UserSettings> = {}
   try {
-    const parsed = JSON.parse(
-      window.localStorage.getItem(LOCAL_STORAGE_SETTINGS_ID)
-    )
-    localSettings = parsed ?? {}
+    localSettings = readLocalSettings()
   } catch (err) {
     console.error(err)
   }
@@ -108,13 +122,53 @@ function persistSettingsToBackends(settings: UserSettings) {
  * https://egghead.io/lessons/javascript-redux-persisting-the-state-to-the-local-storage
  * https://twitter.com/dan_abramov/status/703684128416333825
  *
- * Benefit: LocalStorage is always reflects the store, no matter how it's
- * updated. Debounced so updates are only made after rapid changes have
- * completed.
+ * Changes are debounced to avoid persisting each intermediate value.
  */
 export function initSettingsStoreObserver() {
   const select = (state: RootState) => state.settings
-  const onChange = debounce(persistSettingsToBackends, SAVE_SETTINGS_DELAY)
+  let previousSettings = select(store.getState())
+  let saveFullSettings = false
 
-  return observeStore<SettingsState>(select, onChange)
+  const persist = debounce((settings: SettingsState) => {
+    if (saveFullSettings) {
+      saveFullSettings = false
+      persistSettingsToBackends(settings)
+      return
+    }
+
+    // Focus and last-street updates must not restore this tab's stale preferences.
+    // Read the shared snapshot at save time, not when the debounce was scheduled.
+    let localSettings: Partial<UserSettings>
+    try {
+      localSettings = readLocalSettings()
+    } catch {
+      // Without a readable snapshot, don't mirror stale preferences to the account.
+      return
+    }
+
+    const { lastStreetId, lastStreetNamespacedId, lastStreetCreatorId } =
+      settings
+    persistSettingsToBackends({
+      ...settings,
+      ...localSettings,
+      lastStreetId,
+      lastStreetNamespacedId,
+      lastStreetCreatorId,
+    })
+  }, SAVE_SETTINGS_DELAY)
+
+  return observeStore<SettingsState>(select, (settings) => {
+    // Keep the initial sync and real preference edits as full saves, including
+    // when a focus event is queued during the same debounce window.
+    const keys = Object.keys(settings) as (keyof SettingsState)[]
+    saveFullSettings ||=
+      settings === previousSettings ||
+      keys.some(
+        (key) =>
+          !LAST_STREET_FIELDS.includes(key) &&
+          settings[key] !== previousSettings[key]
+      )
+    previousSettings = settings
+    persist(settings)
+  })
 }

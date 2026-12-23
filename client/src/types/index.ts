@@ -11,10 +11,10 @@ import type {
 
 export interface UserSettings {
   colorMode: ColorModes
-  lastStreetCreatorId: string
-  lastStreetId: string
-  lastStreetNamespacedId: number
-  locale: string
+  lastStreetCreatorId: string | null
+  lastStreetId: string | null
+  lastStreetNamespacedId: number | null
+  locale: string | null
   newStreetPreference: number // Deprecated
   saveAsImageSegmentNamesAndWidths: boolean
   saveAsImageStreetName: boolean
