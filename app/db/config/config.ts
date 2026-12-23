@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { logger } from '../../lib/logger.ts'
 
 import type { Options } from 'sequelize'
@@ -56,11 +58,19 @@ process.env.NODE_ENV = process.env.NODE_ENV ?? 'development'
 // to `false` to handle those app instances.
 // Additional info:
 // https://help.heroku.com/tickets/955239#event_5b8da58d-e65f-4f18-8744-e96c0b7507f6
+//
+// To verify the server certificate instead, set `DATABASE_SSL_CA` to the
+// PEM-encoded CA certificate (or a path to a PEM file). The connection is then
+// made with `rejectUnauthorized: true`. When unset, behavior is unchanged.
 if (process.env.NODE_ENV === 'production') {
+  const ca = process.env.DATABASE_SSL_CA
   dbConfig.dialectOptions = {
-    ssl: {
-      rejectUnauthorized: false,
-    },
+    ssl: ca
+      ? {
+          rejectUnauthorized: true,
+          ca: ca.includes('-----BEGIN') ? ca : readFileSync(ca, 'utf8'),
+        }
+      : { rejectUnauthorized: false },
   }
 }
 

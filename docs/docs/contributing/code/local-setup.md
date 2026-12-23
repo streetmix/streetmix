@@ -280,6 +280,7 @@ Environment variables are the preferred way for PostgreSQL to access the databas
 | `PGHOST`       | PostgreSQL server host IP | `127.0.0.1`            |
 | `PGPORT`       | PostgreSQL server port    | `5432`                 |
 | `DATABASE_URL` | Database connection URL   | (none)                 |
+| `DATABASE_SSL_CA` | (Production) PEM CA certificate, or path to one, used to verify the database's TLS certificate | (none, certificate is not verified) |
 
 :::info
 
