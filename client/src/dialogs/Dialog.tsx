@@ -15,6 +15,7 @@
  */
 import { useState, useEffect, useRef } from 'react'
 import { useDispatch } from 'react-redux'
+import { FocusScope } from '@radix-ui/react-focus-scope'
 import { CSSTransition } from 'react-transition-group'
 
 import { CloseButton } from '../ui/CloseButton.js'
@@ -34,6 +35,16 @@ export function Dialog({ children }: DialogProps) {
   const nodeRef = useRef(null)
   const [appear, setAppear] = useState(true)
   const dispatch = useDispatch()
+
+  // A child may autofocus before FocusScope sees the element that opened us.
+  const [opener] = useState(() => document.activeElement)
+
+  function restoreFocus(event: Event): void {
+    if (opener instanceof HTMLElement && opener.isConnected) {
+      event.preventDefault()
+      opener.focus({ preventScroll: true })
+    }
+  }
 
   // Set up handler to close dialogs when clicking outside of it
   useOnClickOutside(dialogEl, handleClose)
@@ -69,10 +80,18 @@ export function Dialog({ children }: DialogProps) {
       <div className="dialog-box-container" ref={nodeRef}>
         <div className="dialog-box-backdrop" />
         <div className="dialog-box-display-area">
-          <div className="dialog-box" role="dialog" ref={dialogEl}>
+          <FocusScope
+            className="dialog-box"
+            role="dialog"
+            aria-modal="true"
+            ref={dialogEl}
+            trapped
+            loop
+            onUnmountAutoFocus={restoreFocus}
+          >
             <CloseButton onClick={handleClose} />
             {children(handleClose)}
-          </div>
+          </FocusScope>
         </div>
       </div>
     </CSSTransition>
